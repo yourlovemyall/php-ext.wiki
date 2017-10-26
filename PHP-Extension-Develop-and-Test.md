@@ -326,6 +326,432 @@ ZEND_FUNCTION(sample_getlong) {
 ```
 ### long， string， resource等等都有不同的获取标识符号。string需要两个字段接受，一个是字符串，一个是长度。
 
+### 在了解完函数的输入参数和返回结果之后，那么如果定义一个类对象呢？
+
+## 类对象的实现
+### 下面是一个redis demo的类对象的编写代码。我们来介绍一下核心代码实现。
+```
+INIT_CLASS_ENTRY(redis_class_entry, "Myredis", myredis_functions);  //注册类
+redis_ce = zend_register_internal_class(&redis_class_entry TSRMLS_CC);
+```
+### 1，首先我们看一下INIT_CLASS_ENTRY这个宏的具体展开式实现
+```
+#define INIT_CLASS_ENTRY(class_container, class_name, functions)	INIT_OVERLOADER_CLASS_ENTRY(class_container, class_name, functions, NULL, NULL, NULL)
+```
+```
+#define INIT_OVERLOADER_CLASS_ENTRY(class_container, class_name, functions, handle_fcall, handle_propget, handle_propset) \
+	INIT_OVERLOADER_CLASS_ENTRY_EX(class_container, class_name, sizeof(class_name)-1,functions, handle_fcall, handle_propget, handle_propset)
+```
+```
+#define INIT_OVERLOADER_CLASS_ENTRY_EX(class_container, class_name, class_name_len, functions, handle_fcall, handle_propget, handle_propset) 
+{
+	const char * cl_name = class_name;
+	int _len = class_name_len;
+	class_container.name = zend_new_interned_string(cl_name, _len+1, 0 TSRMLS_CC);
+	if(class_container.name == cl_name){
+		//??
+		class_container.name = zend_strndup(cl_name, _len);
+	}
+	class_container.name_length = _len;
+	INIT_CLASS_ENTRY_INIT_METHODS(class_container, functions, handle_fcall, handle_propget, handle_propset)
+}
+```
+```
+#define INIT_CLASS_ENTRY_INIT_METHODS(class_container, functions, handle_fcall, handle_propget, handle_propset)
+{
+        class_container.builtin_functions = functions;          
+        class_container.constructor = NULL;                     
+        class_container.destructor = NULL;                      
+        class_container.clone = NULL;                           
+        class_container.serialize = NULL;                       
+        class_container.unserialize = NULL;                     
+        class_container.create_object = NULL;                   
+        class_container.interface_gets_implemented = NULL;      
+        class_container.__call = handle_fcall;                  
+        class_container.__tostring = NULL;                      
+        class_container.__get = handle_propget;                 
+        class_container.__set = handle_propset;                 
+        class_container.__unset = NULL;             
+        class_container.__isset = NULL;             
+        class_container.serialize_func = NULL;                  
+        class_container.unserialize_func = NULL;                
+        class_container.serialize = NULL;                       
+        class_container.unserialize = NULL;                     
+        class_container.parent = NULL;                          
+        class_container.num_interfaces = 0;                     
+        class_container.interfaces = NULL;                      
+        class_container.get_iterator = NULL;                    
+        class_container.iterator_funcs.funcs = NULL;            
+        class_container.module = NULL;                          
+}
+```
+```
+struct _zend_class_entry {
+    char type;     // 类型：ZEND_INTERNAL_CLASS / ZEND_USER_CLASS
+    char *name;// 类名称
+    zend_uint name_length;                  // 即sizeof(name) - 1
+    structͺ_zend_class_entry *parent; // 继承的父类
+    intͺrefcount;  // 引用数
+    zend_bool constants_updated;
+  
+    zend_uint ce_flags; // ZEND_ACC_IMPLICIT_ABSTRACT_CLASS: 类存在abstract方法
+    // ZEND_ACC_EXPLICIT_ABSTRACT_CLASS: 在类名称前加abstract关键字
+     // ZEND_ACC_FINAL_CLASS
+    // ZEND_ACC_INTERFACE
+    HashTable function_table;      // 方法
+    HashTable default_properties;          // 默认属性
+    HashTable properties_info;     // 属性信息
+    HashTable default_static_members;// 类本身所具有的静态变量
+    HashTable *static_members; // type == ZEND_USER_CLASS时，取&default_static_members;
+    // type == ZEND_INTERAL_CLASS时，设NULL
+    HashTable constants_table;     // 常量
+    struct _zend_function_entry *builtin_functions;// 方法定义入口
+  
+  
+    union _zend_function *constructor;
+    union _zend_function *destructor;
+    union _zend_function *clone;
+  
+  
+    /* 魔术方法 */
+    union _zend_function *__get;
+    union _zend_function *__set;
+    union _zend_function *__unset;
+    union _zend_function *__isset;
+    union _zend_function *__call;
+    union _zend_function *__tostring;
+    union _zend_function *serialize_func;
+    union _zend_function *unserialize_func;
+    zend_class_iterator_funcs iterator_funcs;// 迭代
+  
+    /* 类句柄 */
+    zend_object_value (*create_object)(zend_class_entry *class_type TSRMLS_DC);
+    zend_object_iterator *(*get_iterator)(zend_class_entry *ce, zval *object,
+        intby_ref TSRMLS_DC);
+  
+    /* 类声明的接口 */
+    int(*interface_gets_implemented)(zend_class_entry *iface,
+            zend_class_entry *class_type TSRMLS_DC);
+  
+  
+    /* 序列化回调函数指针 */
+    int(*serialize)(zval *object unsignedchar**buffer, zend_uint *buf_len,
+             zend_serialize_data *data TSRMLS_DC);
+    int(*unserialize)(zval **object, zend_class_entry *ce, 
+constunsignedchar*buf,
+            zend_uint buf_len, zend_unserialize_data *data TSRMLS_DC);
+  
+  
+    zend_class_entry **interfaces;  // 类实现的接口
+    zend_uint num_interfaces;   // 类实现的接口数
+  
+    char *filename; // 类的存放文件地址 绝对地址
+    zend_uint line_start;   // 类定义的开始行 
+    zend_uint line_end; // 类定义的结束行
+    char *doc_comment;
+    zend_uint doc_comment_len;
+  
+  
+    struct _zend_module_entry *module; // 类所在的模块入口EG(current_module)
+};
+```
+### 上面的代码段执行了其实就是zend_class_entry对象的初始化。
+```
+static zend_class_entry *do_register_internal_class(zend_class_entry *orig_class_entry, zend_uint ce_flags TSRMLS_DC) /* {{{ */
+{
+   zend_class_entry *class_entry = malloc(sizeof(zend_class_entry));
+   char *lowercase_name = emalloc(orig_class_entry->name_length + 1);
+   *class_entry = *orig_class_entry;
+
+   class_entry->type = ZEND_INTERNAL_CLASS;
+   zend_initialize_class_data(class_entry, 0 TSRMLS_CC);
+   class_entry->ce_flags = ce_flags;
+   class_entry->info.internal.module = EG(current_module);
+
+   if (class_entry->info.internal.builtin_functions) {
+      zend_register_functions(class_entry, class_entry->info.internal.builtin_functions, &class_entry->function_table, MODULE_PERSISTENT TSRMLS_CC);
+   }
+
+   zend_str_tolower_copy(lowercase_name, orig_class_entry->name, class_entry->name_length);
+   lowercase_name = (char*)zend_new_interned_string(lowercase_name, class_entry->name_length + 1, 1 TSRMLS_CC);
+   if (IS_INTERNED(lowercase_name)) {
+      zend_hash_quick_update(CG(class_table), lowercase_name, class_entry->name_length+1, INTERNED_HASH(lowercase_name), &class_entry, sizeof(zend_class_entry *), NULL);
+   } else {
+      zend_hash_update(CG(class_table), lowercase_name, class_entry->name_length+1, &class_entry, sizeof(zend_class_entry *), NULL);
+   }
+   str_efree(lowercase_name);
+   return class_entry;
+}
+```
+### 该函数主要用于类对象的在PHP内存分配使用，？？？
+
+## 那么说完PHP类对象创建的过程后，那我们开始说这种创建的类对象的自定义函数是怎么绑定关联的。
+### 1，首先我们先介绍几种常见的函数宏。
+### 普通函数
+```
+PHP_FUNCTION(func_name)
+等价于void {func_name}(INTERNAL_FUNCTION_PARAMETERS)
+```
+### 类函数
+```
+PHP_METHOD(class_name, func_name)
+等价于zim_{class_name}_{func_name}
+```
+```
+PHP_ME(class_name, func_name, arg_info, flags)
+等价于 {class_name, zim_{class_name} _{func_name}, arg_info, 
+(zend_uint)(sizeof(arg_info)/sizeof(struct _zend_arg_info) - 1),flags},
+```
+### 下面是一个简单的关联类函数的demo片段。
+```
+const zend_function_entry myext_functions[] = {
+         PHP_ME(Myext, __construct, NULL, ZEND_ACC_CTOR | ZEND_ACC_PUBLIC)
+         PHP_ME(Myext, __destruct, NULL, ZEND_ACC_DTOR | ZEND_ACC_PUBLIC)
+         PHP_ME(Myext, close, NULL, ZEND_ACC_PUBLIC)
+         PHP_ME(Myext, getFile, NULL, ZEND_ACC_PUBLIC)
+         PHP_ME(Myext, getHttp, NULL, ZEND_ACC_PUBLIC)
+         {NULL, NULL, NULL}
+};
+```
+```
+PHP_MINIT_FUNCTION(myext)
+{
+      zend_class_entry ext_class_entry;
+      /* ext class */
+      INIT_CLASS_ENTRY(ext_class_entry, "Myext", myext_functions);
+      ext_ce = zend_register_internal_class(&ext_class_entry TSRMLS_CC);
+      return SUCCESS;
+}
+```
+```
+PHP_METHOD(Myext, getHttp){
+     php_stream *stream;
+     char inbuf[1024];
+     zval *object;
+     char *host, *path, *errstr = NULL;
+     int host_len, path_len, implicit_tcp = 1, errcode = 0;
+     long port;
+     int options = ENFORCE_SAFE_MODE;
+     char *content = "";
+     int flags = STREAM_XPORT_CLIENT | STREAM_XPORT_CONNECT;
+     if(zend_parse_method_parameters(ZEND_NUM_ARGS() TSRMLS_CC, getThis(), "Oss",
+                                     &object, ext_ce, &host, &host_len, &path, &path_len) == FAILURE)
+     {
+         RETURN_FALSE;
+     }
+ 
+     stream = php_stream_xport_create(host, host_len,
+             options, flags,
+             NULL, NULL, NULL, &errstr, &errcode);
+     if (errstr) {
+         php_error_docref(NULL TSRMLS_CC, E_WARNING, "[%d] %s",
+                 errcode, errstr);
+         efree(errstr);
+     }
+     if (!stream) {
+         RETURN_FALSE;
+     }
+ 
+     char getContent[4096];
+     sprintf(getContent, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Mozilla/5.0 (Windows; U; Windows NT 5.1; zh-CN; rv:1.9.2.3) Gecko/20100401 Firefox/3.6.3\r\nConnection:close\r\n\r\n" ,path,host);
+         php_stream_write(stream, getContent, sizeof(getContent));
+         while(php_stream_gets(stream, inbuf, sizeof(inbuf)) != NULL) {
+         content = mystrcat(content, inbuf);
+     }
+     RETURN_STRING(content, 1); 
+}
+```
+### 那么已上就是常见的独立函数开发，已经类对象的开发过程。
+## 基础理解的常用结构体如下
+```
+_zval_struct
+zend_class_entry
+zend_function_entry
+HashTable
+```
+### 插一下PHP弱类型变量数据结构实现。 简单说一下PHP内存回收机制。
+```
+struct _zval_struct {
+    zvalue_value value;     /* value */
+    zend_uint refcount__gc;  /* variable ref count */
+    zend_uchar type;          /* active type */
+    zend_uchar is_ref__gc;    /* if it is a ref variable */
+};
+typedef struct _zval_struct zval;
+typedef union _zvalue_value {
+    long lval;                  /* long value */
+    double dval;                /* double value */
+    struct {                    /* string */
+        char *val;
+        int len;
+    } str;
+    HashTable *ht;              /* hash table value,used for array */
+    zend_object_value obj;      /* object */
+} zvalue_value;
+```
+### PHP HashTable机制
+### 旧版：http://www.cnblogs.com/ohmygirl/p/internal-3.html
+### 新版： http://blog.csdn.net/xiaolei1982/article/details/52292866
+```
+/* zend_hash.c zend_hash.h */
+ZEND_API ulong zend_hash_func(const char *arKey, uint nKeyLength) 
+ZEND_API ulong zend_get_hash_value(const char *arKey, uint nKeyLength) 
+ZEND_API int _zend_hash_init(HashTable *ht, uint nSize, hash_func_t pHashFunction, dtor_func_t pDestructor, zend_bool persistent ZEND_FILE_LINE_DC)
+ ZEND_API void zend_hash_set_apply_protection(HashTable *ht, zend_bool bApplyProtection)
+ZEND_API int _zend_hash_add_or_update(HashTable *ht, const char *arKey, uint nKeyLength, void *pData, uint nDataSize, void **pDest, int flag ZEND_FILE_LINE_DC)
+ZEND_API int _zend_hash_quick_add_or_update(HashTable *ht, const char *arKey, uint nKeyLength, ulong h, void *pData, uint nDataSize, void **pDest, int flag ZEND_FILE_LINE_DC)
+ZEND_API int _zend_hash_index_update_or_next_insert(HashTable *ht, ulong h, void *pData, uint nDataSize, void **pDest, int flag ZEND_FILE_LINE_DC)
+ZEND_API int zend_hash_rehash(HashTable *ht)
+static int zend_hash_do_resize(HashTable *ht)
+ZEND_API int zend_hash_del_key_or_index(HashTable *ht, const char *arKey, uint nKeyLength, ulong h, int flag)
+ZEND_API void zend_hash_destroy(HashTable *ht)
+ZEND_API void zend_hash_clean(HashTable *ht)
+static Bucket *zend_hash_apply_deleter(HashTable *ht, Bucket *p)
+ZEND_API void zend_hash_graceful_destroy(HashTable *ht)
+ZEND_API void zend_hash_graceful_reverse_destroy(HashTable *ht)
+ZEND_API void zend_hash_apply(HashTable *ht, apply_func_t apply_func TSRMLS_DC)
+ZEND_API void zend_hash_apply_with_argument(HashTable *ht, apply_func_arg_t apply_func, void *argument TSRMLS_DC)
+ZEND_API void zend_hash_apply_with_arguments(HashTable *ht TSRMLS_DC, apply_func_args_t apply_func, int num_args, …)
+ZEND_API void zend_hash_reverse_apply(HashTable *ht, apply_func_t apply_func TSRMLS_DC)
+ZEND_API void zend_hash_copy(HashTable *target, HashTable *source, copy_ctor_func_t pCopyConstructor, void *tmp, uint size)
+ZEND_API void _zend_hash_merge(HashTable *target, HashTable *source, copy_ctor_func_t pCopyConstructor, void *tmp, uint size, int overwrite ZEND_FILE_LINE_DC)
+static zend_bool zend_hash_replace_checker_wrapper(HashTable *target, void *source_data, Bucket *p, void *pParam, merge_checker_func_t merge_checker_func)
+ZEND_API void zend_hash_merge_ex(HashTable *target, HashTable *source, copy_ctor_func_t pCopyConstructor, uint size, merge_checker_func_t pMergeSource, void *pParam)    
+ZEND_API int zend_hash_find(const HashTable *ht, const char *arKey, uint nKeyLength, void **pData)
+ZEND_API int zend_hash_quick_find(const HashTable *ht, const char *arKey, uint nKeyLength, ulong h, void **pData)
+ZEND_API int zend_hash_exists(const HashTable *ht, const char *arKey, uint nKeyLength)
+ZEND_API int zend_hash_quick_exists(const HashTable *ht, const char *arKey, uint nKeyLength, ulong h)
+ZEND_API int zend_hash_index_find(const HashTable *ht, ulong h, void **pData)
+ZEND_API int zend_hash_index_exists(const HashTable *ht, ulong h) 
+ZEND_API int zend_hash_num_elements(const HashTable *ht)
+ZEND_API int zend_hash_get_pointer(const HashTable *ht, HashPointer *ptr)
+ZEND_API int zend_hash_set_pointer(HashTable *ht, const HashPointer *ptr)
+ZEND_API void zend_hash_internal_pointer_reset_ex(HashTable *ht, HashPosition *pos)
+ZEND_API void zend_hash_internal_pointer_end_ex(HashTable *ht, HashPosition *pos)
+ZEND_API int zend_hash_move_forward_ex(HashTable *ht, HashPosition *pos)
+ZEND_API int zend_hash_move_backwards_ex(HashTable *ht, HashPosition *pos)
+ZEND_API int zend_hash_get_current_key_ex(const HashTable *ht, char **str_index, uint *str_length, ulong *num_index, zend_bool duplicate, HashPosition *pos)
+ZEND_API int zend_hash_get_current_key_type_ex(HashTable *ht, HashPosition *pos)
+ZEND_API int zend_hash_get_current_data_ex(HashTable *ht, void **pData, HashPosition *pos)
+ZEND_API int zend_hash_update_current_key_ex(HashTable *ht, int key_type, const char *str_index, uint str_length, ulong num_index, int mode, HashPosition *pos)
+ZEND_API int zend_hash_sort(HashTable *ht, sort_func_t sort_func, compare_func_t compar, int renumber TSRMLS_DC) 
+ZEND_API int zend_hash_compare(HashTable *ht1, HashTable *ht2, compare_func_t compar, zend_bool ordered TSRMLS_DC)
+ZEND_API int zend_hash_minmax(const HashTable *ht, compare_func_t compar, int flag, void **pData TSRMLS_DC)
+ZEND_API ulong zend_hash_next_free_element(const HashTable *ht)
+void zend_hash_display_pListTail(const HashTable *ht)
+void zend_hash_display(const HashTable *ht)   
+```
+### 自定义DEMO （网上看到的DEMO，可以自行体验hashTable的API用法， 主要是在一些类对象的获取该对象的时候可能会使用。）
+```
+ZEND_FUNCTION(gglinux_test_hashtable)
+{
+    HashTable *test_ht;
+    int ht_len = 10;
+    test_ht = test_hashtable_create(test_ht,ht_len);
+    test_hashtable_scan(test_ht);
+    //毁尸灭迹
+    zend_hash_destroy(test_ht);
+ 
+    FREE_HASHTABLE(test_ht);
+    return SUCCESS;
+
+    
+}
+
+/*
+   新建哈希表
+*/
+void test_hashtable_create(HashTable *ht, int hashtable_len)
+{
+        //分配内存
+    ALLOC_HASHTABLE(ht);
+
+    //初始化
+    if (zend_hash_init(ht, hashtable_len, NULL,ZVAL_PTR_DTOR, 0) == FAILURE) {
+        FREE_HASHTABLE(ht);
+        return FAILURE;
+    }
+    int i;
+
+    for (i = 0; i < hashtable_len; i++)
+    {
+        zval *value;
+        MAKE_STD_ZVAL(value);
+        ZVAL_LONG(value, i);
+        i++;
+        //添加数据(不需要索引值参数)
+        if(zend_hash_next_index_insert(ht, (void **) &value, sizeof(zval *), NULL) == FAILURE) {
+            //更新引用计数
+            zval_ptr_dtor(&value);
+        }
+    }
+    return ht;
+}
+
+/*
+    遍历哈希表 回调方法
+*/
+int test_print_zval(zval **val TSRMLS_DC)
+{
+    //重新copy一个zval，防止破坏原数据
+    zval tmpcopy = **val;
+    zval_copy_ctor(&tmpcopy);
+     
+    //转换为字符串
+    INIT_PZVAL(&tmpcopy);
+    convert_to_string(&tmpcopy);
+    
+    //开始输出
+    php_printf("The value is: ");
+    PHPWRITE(Z_STRVAL(tmpcopy), Z_STRLEN(tmpcopy));
+    php_printf("\n");
+     
+    //毁尸灭迹
+    zval_dtor(&tmpcopy);
+     
+    //返回，继续遍历下一个
+    return ZEND_HASH_APPLY_KEEP;
+}
+
+/*
+    哈希表遍历
+*/
+void test_hashtable_scan(HashTable *ht)
+{
+    zend_hash_apply(ht, test_print_zval TSRMLS_CC);
+}
+```
+### PHP Array 常用方法举例
+```
+{
+    zval *subarray;
+    array_init(return_value);
+
+    // ["life"]=> int(42)
+    add_assoc_string(return_value, "name", "gglinux",1);
+    // [123]=> bool(true)
+    add_index_bool(return_value, 123, 1);
+    //[124]=> float(7.77)
+    add_next_index_double(return_value, 7.77);
+    // [125]=> string(3) "Foo"
+    add_next_index_string(return_value, "Foo", 1);
+    
+    //[126]=> string(3) "Bar"
+    //PHP内存管理API都在原来的C++函数前面加了一个“e”,这样的内存分配是被PHP内核管理的。这里就不过多展开了。
+    add_next_index_string(return_value, estrdup("Bar"), 0);
+
+    //子数组
+    MAKE_STD_ZVAL(subarray);
+    array_init(subarray);
+
+    //添加值
+    add_next_index_long(subarray, 1);
+    add_index_bool(subarray, 123, 1);
+
+    //添加到父串中
+    add_index_zval(return_value, 444, subarray);
+}
+```
 
 # PHP扩展的生命周期 （插一句PHP扩展执行的生命周期过程）
 ### PHP_MINIT （扩展模块加载时调用）
