@@ -752,6 +752,58 @@ void test_hashtable_scan(HashTable *ht)
     add_index_zval(return_value, 444, subarray);
 }
 ```
+### 那么PHP中资源对象是怎么回事呢，这里我就不在进行代码说明了，我们直接进入PHP扩展的调试方法的说明
+
+## PHP扩展如何调试？
+### 1，具体调试方法
+### 1.1 如果查询需要断点的函数点。
+```
+nm /usr/local/php/bin/php  |grep fopen
+```
+![](https://jfz-gxq-public2.oss-cn-hangzhou.aliyuncs.com/ad/20171026/59f18a8ae3c97.png)
+### 1.2 进入调试模式
+```
+gdb php
+```
+### 1.3 设置一个函数断点。  
+```
+break php_if_fopen
+```
+### 1.4 运行需要调试的程序。
+```
+run /home/xuxiaoyu/test.php
+```
+### 1.5 查看调试过程截图
+![](https://jfz-gxq-public2.oss-cn-hangzhou.aliyuncs.com/ad/20171026/59f18bd6ad516.png)
+### 1.6 查看调试变量值。
+![](https://jfz-gxq-public2.oss-cn-hangzhou.aliyuncs.com/ad/20171026/59f19156e1f21.png)
+
+### 2，PHP扩展调试去查看实现源代码。
+```
+PHP_NAMED_FUNCTION(php_if_fopen)
+{
+	char *filename, *mode;
+	int filename_len, mode_len;
+	zend_bool use_include_path = 0;
+	zval *zcontext = NULL;
+	php_stream *stream;
+	php_stream_context *context = NULL;
+
+	if (zend_parse_parameters(ZEND_NUM_ARGS() TSRMLS_CC, "ps|br", &filename, &filename_len, &mode, &mode_len, &use_include_path, &zcontext) == FAILURE) {
+		RETURN_FALSE;
+	}
+
+	context = php_stream_context_from_zval(zcontext, 0);
+
+	stream = php_stream_open_wrapper_ex(filename, mode, (use_include_path ? USE_PATH : 0) | REPORT_ERRORS, NULL, context);
+
+	if (stream == NULL) {
+		RETURN_FALSE;
+	}
+
+	php_stream_to_zval(stream, return_value);
+}
+```
 
 # PHP扩展的生命周期 （插一句PHP扩展执行的生命周期过程）
 ### PHP_MINIT （扩展模块加载时调用）
