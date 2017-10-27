@@ -829,3 +829,8 @@ PHP_NAMED_FUNCTION(php_if_fopen)
 ### PHP_RINIT （每个请求开始时）
 ### PHP_RSHUTDOWN （每个请求结束时）
 
+# 一些基础介绍的博客链接
+## GET/POST等
+```
+http://blog.csdn.net/a600423444/article/details/7678164
+```
