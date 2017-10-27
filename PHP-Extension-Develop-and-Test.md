@@ -1,18 +1,25 @@
 # PHP扩展说明
 ## PHP扩展是php扩展的功能。常见的扩展有哪些呢？
-### 1，mysql
-### 2，redis
+### 1，mysql（独立函数）
+```
+$con = mysql_connect("localhost","peter","abc123");
+```
+### 2，redis（类）
+```
+$redis = new Redis();
+$redis->connect('127.0.0.1', 6379);
+```
 ### 3，DES加密等
 
 ## 一般扩展的安装步奏
-### Linux 编译安装
+### Linux 扩展编译安装部署步奏（入门）
 ```
 $ /$path/phpize
 $ ./configure + php-cofnig
 $ make && make install
 $ 添加生成的 ext.so 到 php.ini
 ```
-### 不同扩展部署测试
+### 不同扩展开发测试流程结构
 1. config.m4为配置定义文件，用来读取编译命令。
 2. myext.so为编译后生成的二进制文件。
 3. 代码在myext.c中，编译完成并且加入到php.ini后。
@@ -588,6 +595,17 @@ typedef union _zvalue_value {
     HashTable *ht;              /* hash table value,used for array */
     zend_object_value obj;      /* object */
 } zvalue_value;
+```
+### PHP内存管理机制是如何的呢？ 简单的聊聊...
+### PHP全局变量是如何实现的？ 这个就不展开了... 有兴趣的自己了解一下。常用访问变量对象信息的宏...
+```
+EG()、这个宏可以用来访问符号表，函数，资源信息和常量
+
+CG() 用来访问核心全局变量
+
+PG() PHP全局变量。我们知道php.ini会映射一个或者多个PHP全局结构。举几个使用这个宏的例子：PG(register_globals), PG(safe_mode), PG(memory_limit)
+
+FG() 文件全局变量。大多数文件I/O或相关的全局变量的数据流都塞进标准扩展出口结构。
 ```
 ### PHP HashTable机制
 ### 旧版：http://www.cnblogs.com/ohmygirl/p/internal-3.html
