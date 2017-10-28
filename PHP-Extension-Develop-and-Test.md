@@ -482,15 +482,17 @@ static zend_class_entry *do_register_internal_class(zend_class_entry *orig_class
    zend_str_tolower_copy(lowercase_name, orig_class_entry->name, class_entry->name_length);
    lowercase_name = (char*)zend_new_interned_string(lowercase_name, class_entry->name_length + 1, 1 TSRMLS_CC);
    if (IS_INTERNED(lowercase_name)) {
+      //这个是如果key为空的话那么就直接计算hashKey的值的。
       zend_hash_quick_update(CG(class_table), lowercase_name, class_entry->name_length+1, INTERNED_HASH(lowercase_name), &class_entry, sizeof(zend_class_entry *), NULL);
    } else {
+      //根据key计算hashKey然后如果为空则返回错误。
       zend_hash_update(CG(class_table), lowercase_name, class_entry->name_length+1, &class_entry, sizeof(zend_class_entry *), NULL);
    }
    str_efree(lowercase_name);
    return class_entry;
 }
 ```
-### 该函数主要用于类对象的在PHP内存分配使用，？？？
+### 该函数主要用于类对象的在PHP内存存储
 
 ## 那么说完PHP类对象创建的过程后，那我们开始说这种创建的类对象的自定义函数是怎么绑定关联的。
 ### 1，首先我们先介绍几种常见的函数宏。
